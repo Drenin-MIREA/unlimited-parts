@@ -70,32 +70,31 @@ jobs:
           $base     = "$env:USERPROFILE\.unlimited-parts"
           $artifact = "$env:RUNNER_TEMP\unlimited-parts-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
 
-          if (-not (Test-Path "$artifact\publish\UnlimitedParts.Web.dll")) { throw "В артефакте нет сборки" }
-          if (-not (Get-ScheduledTask -TaskName UnlimitedParts -ErrorAction SilentlyContinue)) { throw "Задача UnlimitedParts не создана" }
+          if (-not (Test-Path "$artifact\publish\UnlimitedParts.Web.dll")) { throw "Build not found in artifact" }
+          if (-not (Get-ScheduledTask -TaskName UnlimitedParts -ErrorAction SilentlyContinue)) { throw "Scheduled task UnlimitedParts not found" }
 
-          # Остановить старую версию
           Stop-ScheduledTask -TaskName UnlimitedParts
           Get-CimInstance Win32_Process -Filter "Name='dotnet.exe'" |
             Where-Object { $_.CommandLine -like '*UnlimitedParts.Web.dll*' } |
             ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
           Start-Sleep -Seconds 2
 
-          # Скопировать новую версию
           robocopy "$artifact\publish" "$base\site" /MIR /NFL /NDL /NJH /NJS
-          if ($LASTEXITCODE -ge 8) { throw "robocopy завершился с кодом $LASTEXITCODE" }
+          if ($LASTEXITCODE -ge 8) { throw "robocopy failed with code $LASTEXITCODE" }
           $global:LASTEXITCODE = 0
 
-          # Запустить
           Start-ScheduledTask -TaskName UnlimitedParts
 
       - name: Check deployed site
         shell: powershell
         run: |
+          # "Тормозные колодки" в виде Unicode-кодов, чтобы не зависеть от кодировки
+          $expected = [regex]::Unescape('\u0422\u043E\u0440\u043C\u043E\u0437\u043D\u044B\u0435 \u043A\u043E\u043B\u043E\u0434\u043A\u0438')
           for ($i = 0; $i -lt 15; $i++) {
             try {
               $r = Invoke-WebRequest http://127.0.0.1:5080/ -UseBasicParsing -TimeoutSec 5
-              if ($r.Content -like '*Тормозные колодки*') { Write-Host "Сайт работает"; exit 0 }
+              if ($r.Content.Contains($expected)) { Write-Host "Site is up"; exit 0 }
             } catch { }
             Start-Sleep -Seconds 1
           }
-          throw "Сайт не ответил или на странице нет ожидаемого текста"
+          throw "Site did not respond or expected text not found"
