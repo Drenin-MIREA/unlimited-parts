@@ -1,0 +1,51 @@
+
+name: Unlimited Parts CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BUILD_CONFIGURATION: Release
+
+jobs:
+  build-and-test:
+    runs-on: [self-hosted, Windows, X64, parts-build]
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Restore NuGet packages
+        shell: pwsh
+        run: dotnet restore UnlimitedParts.slnx
+
+      - name: Build
+        shell: pwsh
+        run: dotnet build UnlimitedParts.slnx -c "$env:BUILD_CONFIGURATION" --no-restore
+
+      - name: Test
+        shell: pwsh
+        run: |
+          dotnet test UnlimitedParts.slnx -c "$env:BUILD_CONFIGURATION" --no-build --logger trx --results-directory "$env:GITHUB_WORKSPACE/TestResults"
+
+      - name: Publish application files
+        shell: pwsh
+        run: |
+          dotnet publish src/UnlimitedParts.Web/UnlimitedParts.Web.csproj -c "$env:BUILD_CONFIGURATION" --no-build -o "$env:GITHUB_WORKSPACE/publish"
+
+      - name: Upload build and test files
+        uses: actions/upload-artifact@v6
+        with:
+          name: unlimited-parts-ci
+          path: |
+            publish/
+            TestResults/*.trx
+          retention-days: 7
