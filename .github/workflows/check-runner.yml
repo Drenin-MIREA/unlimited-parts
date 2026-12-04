@@ -1,0 +1,16 @@
+name: Check local runner
+
+on: workflow_dispatch
+
+permissions: {}
+
+jobs:
+  runner-check:
+    runs-on: [self-hosted, Windows, X64, parts-build]
+    steps:
+      - name: Check system and architecture
+        shell: powershell
+        run: |
+          Get-ComputerInfo | Select-Object WindowsProductName, WindowsVersion
+          [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+          $env:PROCESSOR_ARCHITECTURE
