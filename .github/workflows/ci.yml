@@ -1,5 +1,5 @@
 
-name: Unlimited Parts CI
+name: Unlimited Parts CI/CD
 
 on:
   push:
@@ -49,3 +49,53 @@ jobs:
             publish/
             TestResults/*.trx
           retention-days: 7
+  
+  deploy:
+  needs: build-and-test
+  if: github.ref == 'refs/heads/main'
+  runs-on: [self-hosted, Windows, X64, parts-build]
+  timeout-minutes: 5
+
+  steps:
+    - name: Download build artifact
+      uses: actions/download-artifact@v6
+      with:
+        name: unlimited-parts-ci
+        path: ${{ runner.temp }}/unlimited-parts-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Deploy and restart the site
+      shell: powershell
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $base     = "$env:USERPROFILE\.unlimited-parts"
+        $artifact = "$env:RUNNER_TEMP\unlimited-parts-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+
+        if (-not (Test-Path "$artifact\publish\UnlimitedParts.Web.dll")) { throw "В артефакте нет сборки" }
+        if (-not (Get-ScheduledTask -TaskName UnlimitedParts -ErrorAction SilentlyContinue)) { throw "Задача UnlimitedParts не создана" }
+
+        # Остановить старую версию
+        Stop-ScheduledTask -TaskName UnlimitedParts
+        Get-CimInstance Win32_Process -Filter "Name='dotnet.exe'" |
+          Where-Object { $_.CommandLine -like '*UnlimitedParts.Web.dll*' } |
+          ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+        Start-Sleep -Seconds 2
+
+        # Скопировать новую версию
+        robocopy "$artifact\publish" "$base\site" /MIR /NFL /NDL /NJH /NJS
+        if ($LASTEXITCODE -ge 8) { throw "robocopy завершился с кодом $LASTEXITCODE" }
+        $global:LASTEXITCODE = 0
+
+        # Запустить
+        Start-ScheduledTask -TaskName UnlimitedParts
+
+    - name: Check deployed site
+      shell: powershell
+      run: |
+        for ($i = 0; $i -lt 15; $i++) {
+          try {
+            $r = Invoke-WebRequest http://127.0.0.1:5080/ -UseBasicParsing -TimeoutSec 5
+            if ($r.Content -like '*Тормозные колодки*') { Write-Host "Сайт работает"; exit 0 }
+          } catch { }
+          Start-Sleep -Seconds 1
+        }
+        throw "Сайт не ответил или на странице нет ожидаемого текста"
