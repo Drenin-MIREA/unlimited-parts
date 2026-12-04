@@ -24,20 +24,20 @@ jobs:
           persist-credentials: false
 
       - name: Restore NuGet packages
-        shell: pwsh
+        shell: powershell
         run: dotnet restore UnlimitedParts.slnx
 
       - name: Build
-        shell: pwsh
+        shell: powershell
         run: dotnet build UnlimitedParts.slnx -c "$env:BUILD_CONFIGURATION" --no-restore
 
       - name: Test
-        shell: pwsh
+        shell: powershell
         run: |
           dotnet test UnlimitedParts.slnx -c "$env:BUILD_CONFIGURATION" --no-build --logger trx --results-directory "$env:GITHUB_WORKSPACE/TestResults"
 
       - name: Publish application files
-        shell: pwsh
+        shell: powershell
         run: |
           dotnet publish src/UnlimitedParts.Web/UnlimitedParts.Web.csproj -c "$env:BUILD_CONFIGURATION" --no-build -o "$env:GITHUB_WORKSPACE/publish"
 
