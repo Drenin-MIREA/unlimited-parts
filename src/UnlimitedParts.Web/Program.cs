@@ -36,5 +36,5 @@ app.Run();
 
 public static class Storefront
 {
-    public const string Title = "Unlimited Parts — каталог";
+    public const string Title = "Unlimited Parts — каталог запчастей";
 }
